@@ -110,6 +110,15 @@
                 </button>
             </div>
 
+            <!-- Cloud-Sync Status-Badge -->
+            <div class="mt-3 flex items-center justify-between text-[11px] bg-black/15 px-3 py-1.5 rounded-xl text-teal-100">
+                <span class="flex items-center gap-1.5">
+                    <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    <span id="cloud-status-text">Verbinde Cloud-Speicher...</span>
+                </span>
+                <button onclick="openSettingsModal()" class="underline font-semibold hover:text-white">Geräte-Code</button>
+            </div>
+
             <!-- Datenquellen-Statuskarte -->
             <div class="mt-5 bg-white/10 border border-white/15 rounded-2xl p-3.5 flex items-center justify-between backdrop-blur-sm">
                 <div class="flex items-center gap-3 overflow-hidden">
@@ -247,6 +256,22 @@
                 </button>
             </div>
 
+            <!-- 0. Geräteübergreifender Cloud-Sync Code -->
+            <div class="mb-5 bg-teal-50/80 border border-teal-200/80 rounded-2xl p-3.5">
+                <label class="block text-xs font-bold text-teal-900 uppercase tracking-wider mb-1">Geräte-Sync Code (Cloud)</label>
+                <p class="text-[11px] text-teal-800/80 mb-2.5">Nutze denselben Code auf Smartphone, Tablet & PC, um alle Packlisten und Häkchen live zu teilen.</p>
+                <div class="flex gap-2">
+                    <input type="text" id="sync-room-input" placeholder="z. B. familie-mueller" class="flex-1 px-3 py-2 rounded-xl border border-teal-300 bg-white focus:border-teal-600 outline-none text-xs font-mono font-bold text-slate-800">
+                    <button onclick="switchSyncRoom()" class="px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs transition shrink-0">
+                        Verbinden
+                    </button>
+                </div>
+                <div class="mt-2 flex items-center justify-between text-[11px] text-teal-700">
+                    <span>Aktiver Code: <strong id="current-room-display" class="font-mono">...</strong></span>
+                    <button onclick="copySyncRoomCode()" class="underline font-semibold hover:text-teal-900">Code kopieren</button>
+                </div>
+            </div>
+
             <!-- 1. OneDrive Sharing Link -->
             <div class="mb-5">
                 <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">1. OneDrive Freigabelink (.xlsx)</label>
@@ -328,60 +353,68 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- JAVASCRIPT LOGIK                                                      -->
+    <!-- JAVASCRIPT LOGIK (INKL. CLOUD-SYNC ÜBER FIRESTORE)                    -->
     <!-- ===================================================================== -->
-    <script>
-        /**
-         * DATENSTRUKTUR IM LOCALSTORAGE:
-         * - 'packliste_onedrive_url': string (gespeicherter OneDrive Sharing-Link)
-         * - 'packliste_master_template': Array<{ name: string, items: string[] }> (zuletzt geladene Excel-Struktur)
-         * - 'packliste_last_sync': string (Zeitstempel)
-         * - 'packliste_lists': Array<{
-         *      id: string,
-         *      name: string,
-         *      createdAt: string,
-         *      categories: Array<{
-         *          name: string,
-         *          originalIndex: number,
-         *          notNeeded: boolean,
-         *          items: Array<{
-         *              name: string,
-         *              originalIndex: number,
-         *              status: 'open' | 'packed' | 'not_needed'
-         *          }>
-         *      }>
-         *   }>
-         */
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
-        const STORAGE_KEYS = {
-            URL: 'packliste_onedrive_url',
-            TEMPLATE: 'packliste_master_template',
-            LAST_SYNC: 'packliste_last_sync',
-            LISTS: 'packliste_lists',
-            FILE_NAME: 'packliste_linked_filename'
-        };
+        // Globale Cloud-Variablen
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'ferien-packliste-default';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let unsubscribeLists = null;
+        let unsubscribeMeta = null;
 
-        // App-Zustand
+        // App-Zustand (In-Memory + Cloud-Synchronisation)
         let state = {
-            oneDriveUrl: localStorage.getItem(STORAGE_KEYS.URL) || '',
-            linkedFileName: localStorage.getItem(STORAGE_KEYS.FILE_NAME) || '',
-            masterTemplate: JSON.parse(localStorage.getItem(STORAGE_KEYS.TEMPLATE) || 'null'),
-            lastSync: localStorage.getItem(STORAGE_KEYS.LAST_SYNC) || null,
-            lists: JSON.parse(localStorage.getItem(STORAGE_KEYS.LISTS) || '[]'),
+            syncRoomCode: '',
+            oneDriveUrl: '',
+            linkedFileName: '',
+            masterTemplate: null,
+            lastSync: null,
+            lists: [],
             activeListId: null,
             openCategoryName: null // Steuert das Accordion: immer maximal 1 Kategorie offen
         };
 
         // =========================================================================
-        // 0. INDEXEDDB FÜR DAUERHAFTE DATEI-VERKNÜPFUNG (FileSystemFileHandle)
+        // 0. INDEXEDDB FÜR DAUERHAFTE DATEI-VERKNÜPFUNG & RAUM-CODE
         // =========================================================================
         function openHandleDB() {
             return new Promise((resolve, reject) => {
-                const req = indexedDB.open('PacklisteFileHandlesDB', 1);
-                req.onupgradeneeded = () => req.result.createObjectStore('handles');
+                const req = indexedDB.open('PacklisteFileHandlesDB', 2);
+                req.onupgradeneeded = (e) => {
+                    const idb = e.target.result;
+                    if (!idb.objectStoreNames.contains('handles')) idb.createObjectStore('handles');
+                    if (!idb.objectStoreNames.contains('settings')) idb.createObjectStore('settings');
+                };
                 req.onsuccess = () => resolve(req.result);
                 req.onerror = () => reject(req.error);
             });
+        }
+
+        async function getSetting(key) {
+            try {
+                const db = await openHandleDB();
+                return new Promise((resolve) => {
+                    const tx = db.transaction('settings', 'readonly');
+                    const req = tx.objectStore('settings').get(key);
+                    req.onsuccess = () => resolve(req.result || null);
+                    req.onerror = () => resolve(null);
+                });
+            } catch (e) { return null; }
+        }
+
+        async function setSetting(key, val) {
+            try {
+                const db = await openHandleDB();
+                const tx = db.transaction('settings', 'readwrite');
+                tx.objectStore('settings').put(val, key);
+            } catch (e) {}
         }
 
         async function saveFileHandle(handle) {
@@ -415,38 +448,213 @@
                 tx.objectStore('handles').delete('excelFile');
             } catch (e) {}
             state.linkedFileName = '';
-            localStorage.removeItem(STORAGE_KEYS.FILE_NAME);
         }
 
         // =========================================================================
-        // 1. INITIALISIERUNG & AUTO-SYNC BEIM START
+        // 1. CLOUD-INITIALISIERUNG & ECHTZEIT-SYNCHRONISATION
+        // =========================================================================
+        async function initCloudSync() {
+            const dot = document.getElementById('cloud-status-dot');
+            const text = document.getElementById('cloud-status-text');
+
+            if (!firebaseConfig) {
+                if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                if (text) text.textContent = 'Lokaler Gerätespeicher aktiv';
+                loadLocalFallbackState();
+                updateSourceStatusUI();
+                renderHomeLists();
+                return false;
+            }
+
+            try {
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                // RULE 3: Auth zuerst vollständig abschließen
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                    currentUser = cred.user;
+                } else {
+                    const cred = await signInAnonymously(auth);
+                    currentUser = cred.user;
+                }
+
+                // Gespeicherten Geräte-Code laden oder neuen kurzen Code generieren
+                let savedRoom = await getSetting('syncRoomCode');
+                if (!savedRoom) {
+                    savedRoom = 'reise-' + Math.random().toString(36).substring(2, 8);
+                    await setSetting('syncRoomCode', savedRoom);
+                }
+                state.syncRoomCode = savedRoom;
+                updateRoomCodeUI();
+
+                subscribeToCloudRoom(savedRoom);
+                return true;
+            } catch (err) {
+                console.error('Cloud-Verbindungsfehler:', err);
+                if (dot) dot.className = 'w-2 h-2 rounded-full bg-red-400';
+                if (text) text.textContent = 'Cloud-Verbindung fehlgeschlagen';
+                return false;
+            }
+        }
+
+        function subscribeToCloudRoom(roomCode) {
+            if (!db || !currentUser) return;
+
+            if (unsubscribeLists) unsubscribeLists();
+            if (unsubscribeMeta) unsubscribeMeta();
+
+            const cleanRoom = roomCode.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+            const dot = document.getElementById('cloud-status-dot');
+            const text = document.getElementById('cloud-status-text');
+
+            // 1. Echtzeit-Listener für Einstellungen & Excel-Vorlage des Raums
+            const metaDocRef = doc(db, 'artifacts', appId, 'public', 'data', `packliste_meta_${cleanRoom}`, 'config');
+            unsubscribeMeta = onSnapshot(metaDocRef, (snap) => {
+                if (snap.exists()) {
+                    const data = snap.data();
+                    state.oneDriveUrl = data.oneDriveUrl || '';
+                    state.linkedFileName = data.linkedFileName || '';
+                    state.lastSync = data.lastSync || null;
+                    state.masterTemplate = data.masterTemplate ? JSON.parse(data.masterTemplate) : null;
+                    updateSourceStatusUI();
+                }
+                if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                if (text) text.textContent = `Cloud aktiv (${cleanRoom})`;
+            }, (error) => {
+                console.error('Meta-Sync Fehler:', error);
+            });
+
+            // 2. Echtzeit-Listener für alle Packlisten dieses Raums
+            const listsColRef = collection(db, 'artifacts', appId, 'public', 'data', `packliste_lists_${cleanRoom}`);
+            unsubscribeLists = onSnapshot(listsColRef, (snapshot) => {
+                const loadedLists = [];
+                snapshot.forEach((docSnap) => {
+                    const raw = docSnap.data();
+                    loadedLists.push({
+                        id: docSnap.id,
+                        name: raw.name,
+                        createdAt: raw.createdAt,
+                        createdTimestamp: raw.createdTimestamp || 0,
+                        categories: raw.categoriesJson ? JSON.parse(raw.categoriesJson) : []
+                    });
+                });
+
+                // Sortieren in JavaScript (RULE 2: kein orderBy in Firestore)
+                loadedLists.sort((a, b) => (b.createdTimestamp || 0) - (a.createdTimestamp || 0));
+                state.lists = loadedLists;
+
+                // UI automatisch aktualisieren (auch wenn auf dem anderen Gerät etwas abgehakt wurde!)
+                renderHomeLists();
+                if (state.activeListId) {
+                    const stillExists = state.lists.some(l => l.id === state.activeListId);
+                    if (stillExists) {
+                        renderActiveList();
+                    } else {
+                        showHomeView();
+                    }
+                }
+            }, (error) => {
+                console.error('Listen-Sync Fehler:', error);
+            });
+        }
+
+        async function saveMetaToCloud() {
+            if (!db || !currentUser || !state.syncRoomCode) return;
+            const cleanRoom = state.syncRoomCode.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+            const metaDocRef = doc(db, 'artifacts', appId, 'public', 'data', `packliste_meta_${cleanRoom}`, 'config');
+            await setDoc(metaDocRef, {
+                oneDriveUrl: state.oneDriveUrl || '',
+                linkedFileName: state.linkedFileName || '',
+                lastSync: state.lastSync || null,
+                masterTemplate: state.masterTemplate ? JSON.stringify(state.masterTemplate) : null,
+                updatedAt: Date.now()
+            }, { merge: true });
+        }
+
+        async function saveListToCloud(list) {
+            if (!db || !currentUser || !state.syncRoomCode || !list) return;
+            const cleanRoom = state.syncRoomCode.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+            const listDocRef = doc(db, 'artifacts', appId, 'public', 'data', `packliste_lists_${cleanRoom}`, list.id);
+            await setDoc(listDocRef, {
+                name: list.name,
+                createdAt: list.createdAt,
+                createdTimestamp: list.createdTimestamp || Date.now(),
+                categoriesJson: JSON.stringify(list.categories)
+            });
+        }
+
+        async function deleteListFromCloud(listId) {
+            if (!db || !currentUser || !state.syncRoomCode) return;
+            const cleanRoom = state.syncRoomCode.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+            const listDocRef = doc(db, 'artifacts', appId, 'public', 'data', `packliste_lists_${cleanRoom}`, listId);
+            await deleteDoc(listDocRef);
+        }
+
+        function updateRoomCodeUI() {
+            const display = document.getElementById('current-room-display');
+            const input = document.getElementById('sync-room-input');
+            if (display) display.textContent = state.syncRoomCode;
+            if (input) input.value = state.syncRoomCode;
+        }
+
+        window.switchSyncRoom = async function() {
+            const input = document.getElementById('sync-room-input');
+            const rawVal = (input.value || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+            if (!rawVal || rawVal.length < 3) {
+                showToast('Bitte gib einen Code mit mindestens 3 Zeichen ein.', 'error');
+                return;
+            }
+            state.syncRoomCode = rawVal;
+            await setSetting('syncRoomCode', rawVal);
+            updateRoomCodeUI();
+            subscribeToCloudRoom(rawVal);
+            showToast(`Verbunden mit Geräte-Code: ${rawVal}`, 'success');
+        };
+
+        window.copySyncRoomCode = function() {
+            const tempInput = document.createElement('input');
+            tempInput.value = state.syncRoomCode;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            document.execCommand('copy');
+            document.body.removeChild(tempInput);
+            showToast('Geräte-Code in die Zwischenablage kopiert!', 'success');
+        };
+
+        // =========================================================================
+        // 1B. INITIALISIERUNG & AUTO-SYNC BEIM START
         // =========================================================================
         async function initApp() {
             setupDynamicPWA();
             updateSourceStatusUI();
             renderHomeLists();
 
-            // 1. Priorität: Automatische Aktualisierung via OneDrive-Link beim Start
-            if (state.oneDriveUrl) {
-                showToast('Synchronisiere mit OneDrive...', 'info');
-                const success = await fetchAndParseOneDriveExcel(state.oneDriveUrl, false);
-                if (success) {
-                    mergeTemplateIntoAllLists();
-                    renderHomeLists();
-                    showToast('Excel-Vorlage erfolgreich aktualisiert!', 'success');
-                }
-            } else {
-                // 2. Priorität: Prüfen, ob eine lokale Datei dauerhaft verknüpft ist
-                const handle = await getSavedFileHandle();
-                if (handle) {
-                    const synced = await readFromSavedFileHandle(handle, false);
-                    if (synced) {
-                        mergeTemplateIntoAllLists();
+            await initCloudSync();
+
+            // Kurze Wartezeit, damit Cloud-Metadaten (wie gespeicherter OneDrive-Link) geladen sind
+            setTimeout(async () => {
+                if (state.oneDriveUrl) {
+                    showToast('Synchronisiere mit OneDrive...', 'info');
+                    const success = await fetchAndParseOneDriveExcel(state.oneDriveUrl, false);
+                    if (success) {
+                        await mergeTemplateIntoAllLists();
                         renderHomeLists();
-                        showToast(`Datei „${handle.name}“ automatisch aktualisiert!`, 'success');
+                        showToast('Excel-Vorlage erfolgreich aktualisiert!', 'success');
+                    }
+                } else {
+                    const handle = await getSavedFileHandle();
+                    if (handle) {
+                        const synced = await readFromSavedFileHandle(handle, false);
+                        if (synced) {
+                            await mergeTemplateIntoAllLists();
+                            renderHomeLists();
+                            showToast(`Datei „${handle.name}“ automatisch aktualisiert!`, 'success');
+                        }
                     }
                 }
-            }
+            }, 800);
         }
 
         if (document.readyState === 'loading') {
@@ -455,12 +663,29 @@
             initApp();
         }
 
-        function saveState() {
-            localStorage.setItem(STORAGE_KEYS.URL, state.oneDriveUrl);
-            localStorage.setItem(STORAGE_KEYS.FILE_NAME, state.linkedFileName);
-            localStorage.setItem(STORAGE_KEYS.TEMPLATE, JSON.stringify(state.masterTemplate));
-            if (state.lastSync) localStorage.setItem(STORAGE_KEYS.LAST_SYNC, state.lastSync);
-            localStorage.setItem(STORAGE_KEYS.LISTS, JSON.stringify(state.lists));
+        function saveLocalFallbackState() {
+            try {
+                localStorage.setItem('packliste_fallback_state', JSON.stringify({
+                    oneDriveUrl: state.oneDriveUrl,
+                    linkedFileName: state.linkedFileName,
+                    masterTemplate: state.masterTemplate,
+                    lastSync: state.lastSync,
+                    lists: state.lists
+                }));
+            } catch (e) {}
+        }
+
+        function loadLocalFallbackState() {
+            try {
+                const raw = localStorage.getItem('packliste_fallback_state');
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                state.oneDriveUrl = parsed.oneDriveUrl || '';
+                state.linkedFileName = parsed.linkedFileName || '';
+                state.masterTemplate = parsed.masterTemplate || null;
+                state.lastSync = parsed.lastSync || null;
+                state.lists = Array.isArray(parsed.lists) ? parsed.lists : [];
+            } catch (e) {}
         }
 
         // =========================================================================
@@ -546,7 +771,7 @@
                     if (parsedTemplate && parsedTemplate.length > 0) {
                         state.masterTemplate = parsedTemplate;
                         state.lastSync = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-                        saveState();
+                        await saveMetaToCloud();
                         updateSourceStatusUI();
                         return true;
                     }
@@ -584,14 +809,10 @@
                     if (!catName) continue;
 
                     const items = [];
-                    const seenItems = new Set();
-
                     for (let rowIdx = 1; rowIdx < rows.length; rowIdx++) {
-                        const cellVal = rows[rowIdx][colIdx];
-                        const itemName = String(cellVal || '').trim();
-                        if (itemName && !seenItems.has(itemName.toLowerCase())) {
-                            seenItems.add(itemName.toLowerCase());
-                            items.push(itemName);
+                        const cellVal = String((rows[rowIdx] && rows[rowIdx][colIdx]) || '').trim();
+                        if (cellVal) {
+                            items.push(cellVal);
                         }
                     }
 
@@ -602,26 +823,23 @@
                 }
 
                 return categories;
-            } catch (e) {
-                console.error('Fehler beim Parsen der Excel-Datei:', e);
-                return null;
+            } catch (err) {
+                console.error('Excel-Parsing-Fehler:', err);
+                return [];
             }
         }
 
-        // =========================================================================
-        // 3. SMART-MERGE LOGIK (Aktualisieren ohne Pack-Fortschritt zu verlieren)
-        // =========================================================================
-
+        /**
+         * Gleicht eine bestehende Packliste mit einer aktualisierten Excel-Vorlage ab.
+         * Neue Kategorien/Artikel werden hinzugefügt, bestehende Häkchen bleiben erhalten.
+         */
         function mergeTemplateIntoList(list) {
-            if (!state.masterTemplate || state.masterTemplate.length === 0) return false;
+            if (!state.masterTemplate || !list) return 0;
             let addedCount = 0;
 
-            state.masterTemplate.forEach((tplCat, catIdx) => {
-                // Prüfen, ob Kategorie bereits existiert (Groß-/Kleinschreibung ignoriert)
+            state.masterTemplate.forEach((tplCat, tplCatIdx) => {
                 let existingCat = list.categories.find(c => c.name.toLowerCase() === tplCat.name.toLowerCase());
-
                 if (!existingCat) {
-                    // Neue Kategorie hinzufügen
                     existingCat = {
                         name: tplCat.name,
                         originalIndex: list.categories.length,
@@ -629,17 +847,15 @@
                         items: []
                     };
                     list.categories.push(existingCat);
-                    addedCount += tplCat.items.length;
                 }
 
-                // Artikel abgleichen
                 tplCat.items.forEach((tplItemName) => {
                     const exists = existingCat.items.some(i => i.name.toLowerCase() === tplItemName.toLowerCase());
                     if (!exists) {
                         existingCat.items.push({
                             name: tplItemName,
                             originalIndex: existingCat.items.length,
-                            status: 'open' // Neue Artikel starten immer als offen
+                            status: 'open'
                         });
                         addedCount++;
                     }
@@ -649,13 +865,18 @@
             return addedCount;
         }
 
-        function mergeTemplateIntoAllLists() {
+        async function mergeTemplateIntoAllLists() {
             if (!state.masterTemplate) return;
-            state.lists.forEach(list => mergeTemplateIntoList(list));
-            saveState();
+            for (const list of state.lists) {
+                const added = mergeTemplateIntoList(list);
+                if (added > 0) {
+                    await saveListToCloud(list);
+                }
+            }
+            saveLocalFallbackState();
         }
 
-        async function syncActiveListWithExcel(manual = true) {
+        window.syncActiveListWithExcel = async function(manual = true) {
             const list = state.lists.find(l => l.id === state.activeListId);
             if (!list) return;
 
@@ -666,27 +887,28 @@
                 const success = await fetchAndParseOneDriveExcel(state.oneDriveUrl, manual);
                 if (success) {
                     const added = mergeTemplateIntoList(list);
-                    saveState();
+                    await saveListToCloud(list);
+                    saveLocalFallbackState();
                     renderActiveList();
                     showToast(added > 0 ? `Aktualisiert! ${added} neue Einträge übernommen.` : 'Alles auf dem neuesten Stand!', 'success');
                 }
             } else {
-                // Prüfen, ob eine lokale Datei dauerhaft über FileSystemFileHandle verknüpft ist
                 const handle = await getSavedFileHandle();
                 if (handle) {
                     const success = await readFromSavedFileHandle(handle, true);
                     if (success) {
                         const added = mergeTemplateIntoList(list);
-                        saveState();
+                        await saveListToCloud(list);
+                        saveLocalFallbackState();
                         renderActiveList();
                         showToast(added > 0 ? `Aktualisiert! ${added} neue Einträge aus „${handle.name}“.` : `„${handle.name}“ ist auf dem neuesten Stand!`, 'success');
                     }
                 } else if (state.masterTemplate) {
-                    // Fallback auf gespeicherte Vorlage, falls Browser kein FileHandle unterstützt
                     const added = mergeTemplateIntoList(list);
-                    saveState();
+                    await saveListToCloud(list);
+                    saveLocalFallbackState();
                     renderActiveList();
-                    showToast(added > 0 ? `${added} neue Einträge übernommen.` : 'Verknüpfe die Datei in den Einstellungen erneut für direkten Auto-Sync.', 'info');
+                    showToast(added > 0 ? `${added} neue Einträge übernommen.` : 'Alles auf dem neuesten Stand!', 'info');
                 } else {
                     showToast('Keine Excel-Quelle konfiguriert.', 'error');
                     openSettingsModal();
@@ -694,10 +916,10 @@
             }
 
             if (syncIcon) syncIcon.classList.remove('animate-spin');
-        }
+        };
 
         // =========================================================================
-        // 4. STARTBILDSCHIRM & LISTEN-VERWALTUNG
+        // 3. STARTBILDSCHIRM UI & LISTENVERWALTUNG
         // =========================================================================
 
         function updateSourceStatusUI() {
@@ -706,40 +928,36 @@
             const sub = document.getElementById('source-status-sub');
             if (!dot || !title || !sub) return;
 
-            if (state.oneDriveUrl) {
-                dot.className = 'w-3 h-3 rounded-full bg-emerald-400 shrink-0 shadow-sm shadow-emerald-400/50';
-                title.textContent = 'OneDrive Link verbunden';
-                sub.textContent = state.lastSync ? `Letzter Abgleich: ${state.lastSync} Uhr` : 'Bereit zum Synchronisieren';
-            } else if (state.linkedFileName) {
-                dot.className = 'w-3 h-3 rounded-full bg-emerald-400 shrink-0 shadow-sm shadow-emerald-400/50';
-                title.textContent = `Datei: ${state.linkedFileName}`;
-                sub.textContent = state.lastSync ? `Verknüpft • Sync: ${state.lastSync} Uhr` : 'Dauerhaft verknüpft';
-            } else if (state.masterTemplate) {
-                dot.className = 'w-3 h-3 rounded-full bg-teal-300 shrink-0';
-                title.textContent = 'Excel-Vorlage aktiv';
-                sub.textContent = `${state.masterTemplate.length} Kategorien geladen`;
+            if (state.masterTemplate && state.masterTemplate.length > 0) {
+                const totalItems = state.masterTemplate.reduce((sum, c) => sum + c.items.length, 0);
+                dot.className = 'w-3 h-3 rounded-full bg-emerald-400 shrink-0';
+                if (state.oneDriveUrl) {
+                    title.textContent = 'OneDrive Excel verbunden';
+                } else if (state.linkedFileName) {
+                    title.textContent = `Datei: ${state.linkedFileName}`;
+                } else {
+                    title.textContent = 'Vorlage geladen';
+                }
+                sub.textContent = `${state.masterTemplate.length} Kategorien, ${totalItems} Artikel${state.lastSync ? ` • Sync ${state.lastSync}` : ''}`;
             } else {
                 dot.className = 'w-3 h-3 rounded-full bg-amber-400 shrink-0';
                 title.textContent = 'Keine Excel-Quelle verbunden';
-                sub.textContent = 'Tippe auf „Einrichten“ für OneDrive oder Datei';
+                sub.textContent = 'Tippe auf das Zahnrad oder lade die Demo';
             }
         }
 
         function renderHomeLists() {
             const container = document.getElementById('existing-lists-container');
             const badge = document.getElementById('lists-count-badge');
+            if (!container || !badge) return;
+
             badge.textContent = state.lists.length;
 
             if (state.lists.length === 0) {
                 container.innerHTML = `
-                    <div class="bg-white border border-slate-200/80 rounded-2xl p-8 text-center">
-                        <div class="w-12 h-12 bg-slate-100 text-slate-400 rounded-full flex items-center justify-center mx-auto mb-3">
-                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path>
-                            </svg>
-                        </div>
-                        <p class="text-sm font-semibold text-slate-700">Noch keine Packlisten</p>
-                        <p class="text-xs text-slate-500 mt-1">Erstelle oben eine neue Liste für deine nächsten Ferien.</p>
+                    <div class="bg-white border border-dashed border-slate-300 rounded-2xl p-8 text-center">
+                        <p class="text-sm font-semibold text-slate-600 mb-1">Noch keine Packlisten vorhanden</p>
+                        <p class="text-xs text-slate-400">Tippe oben auf „Neue Packliste erstellen“, um deine erste Reise zu planen.</p>
                     </div>
                 `;
                 return;
@@ -748,22 +966,22 @@
             container.innerHTML = state.lists.map(list => {
                 const stats = calculateListStats(list);
                 return `
-                    <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs hover:border-teal-500/50 transition flex items-center justify-between gap-3">
-                        <div onclick="openPackList('${list.id}')" class="flex-1 cursor-pointer min-w-0">
+                    <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs hover:border-teal-400 transition flex items-center justify-between gap-3">
+                        <div onclick="openPackList('${escapeJsString(list.id)}')" class="flex-1 min-w-0 cursor-pointer">
                             <div class="flex items-center justify-between mb-1">
                                 <h3 class="text-base font-bold text-slate-800 truncate">${escapeHtml(list.name)}</h3>
+                                <span class="text-xs font-bold text-teal-700 ml-2 shrink-0">${stats.percent}%</span>
                             </div>
-                            <div class="flex items-center gap-3 text-xs text-slate-500 mb-2">
-                                <span>${stats.packed} / ${stats.relevantTotal} eingepackt</span>
-                                <span>•</span>
-                                <span>${list.createdAt}</span>
+                            <div class="w-full bg-slate-100 rounded-full h-1.5 mb-2 overflow-hidden">
+                                <div class="bg-teal-600 h-1.5 rounded-full transition-all duration-300" style="width: ${stats.percent}%"></div>
                             </div>
-                            <div class="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                                <div class="bg-teal-600 h-1.5 rounded-full transition-all" style="width: ${stats.percent}%"></div>
+                            <div class="flex items-center justify-between text-[11px] text-slate-400">
+                                <span>${stats.packed} von ${stats.relevantTotal} eingepackt</span>
+                                <span>Erstellt: ${escapeHtml(list.createdAt || '')}</span>
                             </div>
                         </div>
 
-                        <button onclick="requestDeleteList('${list.id}', '${escapeHtml(list.name)}')" class="p-2.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition shrink-0" title="Liste löschen">
+                        <button onclick="requestDeleteList('${escapeJsString(list.id)}', '${escapeJsString(list.name)}')" class="p-2.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition shrink-0" title="Packliste löschen">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
                             </svg>
@@ -773,7 +991,7 @@
             }).join('');
         }
 
-        function openCreateListModal() {
+        window.openCreateListModal = function() {
             if (!state.masterTemplate || state.masterTemplate.length === 0) {
                 showToast('Bitte zuerst eine Excel-Datei verbinden oder Demo laden.', 'info');
                 openSettingsModal();
@@ -783,13 +1001,13 @@
             input.value = '';
             document.getElementById('create-modal').classList.remove('hidden');
             setTimeout(() => input.focus(), 100);
-        }
+        };
 
-        function closeCreateListModal() {
+        window.closeCreateListModal = function() {
             document.getElementById('create-modal').classList.add('hidden');
-        }
+        };
 
-        function confirmCreateList() {
+        window.confirmCreateList = async function() {
             const input = document.getElementById('new-list-name-input');
             const name = input.value.trim() || `Ferien ${new Date().toLocaleDateString('de-DE')}`;
 
@@ -797,6 +1015,7 @@
                 id: 'list_' + Date.now(),
                 name: name,
                 createdAt: new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+                createdTimestamp: Date.now(),
                 categories: state.masterTemplate.map((cat, cIdx) => ({
                     name: cat.name,
                     originalIndex: cIdx,
@@ -804,82 +1023,74 @@
                     items: cat.items.map((itemName, iIdx) => ({
                         name: itemName,
                         originalIndex: iIdx,
-                        status: 'open' // 'open' | 'packed' | 'not_needed'
+                        status: 'open'
                     }))
                 }))
             };
 
             state.lists.unshift(newList);
-            saveState();
+            saveLocalFallbackState();
             closeCreateListModal();
             openPackList(newList.id);
-        }
+            await saveListToCloud(newList);
+        };
 
-        function requestDeleteList(id, name) {
+        window.requestDeleteList = function(id, name) {
             const modal = document.getElementById('confirm-modal');
             document.getElementById('confirm-title').textContent = 'Packliste löschen?';
             document.getElementById('confirm-message').textContent = `Möchtest du die Liste „${name}“ wirklich löschen?`;
             
             const okBtn = document.getElementById('confirm-ok-btn');
-            okBtn.onclick = () => {
+            okBtn.onclick = async () => {
                 state.lists = state.lists.filter(l => l.id !== id);
-                saveState();
+                saveLocalFallbackState();
                 renderHomeLists();
                 closeConfirmModal();
+                await deleteListFromCloud(id);
                 showToast('Packliste gelöscht.', 'info');
             };
 
             modal.classList.remove('hidden');
-        }
+        };
 
-        function closeConfirmModal() {
+        window.closeConfirmModal = function() {
             document.getElementById('confirm-modal').classList.add('hidden');
-        }
+        };
 
         // =========================================================================
         // 5. PACKLISTEN-DETAILANSICHT & EXAKTE SORTIER-/ACCORDION-LOGIK
         // =========================================================================
 
-        function openPackList(listId) {
+        window.openPackList = function(listId) {
             state.activeListId = listId;
-            state.openCategoryName = null; // Am Anfang sind alle Kategorien eingeklappt!
+            state.openCategoryName = null;
 
             document.getElementById('home-view').classList.add('hidden');
             document.getElementById('list-view').classList.remove('hidden');
             window.scrollTo(0, 0);
 
             renderActiveList();
-        }
+        };
 
-        function showHomeView() {
+        window.showHomeView = function() {
             state.activeListId = null;
             state.openCategoryName = null;
             document.getElementById('list-view').classList.add('hidden');
             document.getElementById('home-view').classList.remove('hidden');
             renderHomeLists();
-        }
+        };
 
-        /**
-         * Accordion-Klick:
-         * Klick auf eine Kategorie öffnet diese.
-         * Wenn eine andere Kategorie geöffnet war, wird diese eingeklappt.
-         */
-        function toggleCategoryAccordion(categoryName) {
+        window.toggleCategoryAccordion = function(categoryName) {
             if (state.openCategoryName === categoryName) {
                 state.openCategoryName = null;
             } else {
                 state.openCategoryName = categoryName;
             }
             renderActiveList();
-        }
+        };
 
-        /**
-         * Kategorie-Kontrollkästchen ("Nicht benötigt"):
-         * Aktivieren -> ausgegraut & ans Ende der Übersicht verschoben (und eingeklappt).
-         * Deaktivieren -> wieder normal & an ursprüngliche Position.
-         */
-        function toggleCategoryNotNeeded(event, categoryName) {
-            event.stopPropagation(); // Verhindert gleichzeitiges Aufklappen der Kategorie
+        window.toggleCategoryNotNeeded = async function(event, categoryName) {
+            event.stopPropagation();
 
             const list = state.lists.find(l => l.id === state.activeListId);
             if (!list) return;
@@ -889,21 +1100,16 @@
 
             category.notNeeded = !category.notNeeded;
 
-            // Wenn Kategorie als "nicht benötigt" markiert wird und offen war -> einklappen
             if (category.notNeeded && state.openCategoryName === categoryName) {
                 state.openCategoryName = null;
             }
 
-            saveState();
+            saveLocalFallbackState();
             renderActiveList();
-        }
+            await saveListToCloud(list);
+        };
 
-        /**
-         * Artikel-Kontrollkästchen (Exklusive Logik):
-         * Checkbox 1 ('packed'): Eingepackt (schaltet 'not_needed' aus, oder zurück auf 'open')
-         * Checkbox 2 ('not_needed'): Nicht benötigt (schaltet 'packed' aus, oder zurück auf 'open')
-         */
-        function toggleItemStatus(categoryName, itemName, targetStatus) {
+        window.toggleItemStatus = async function(categoryName, itemName, targetStatus) {
             const list = state.lists.find(l => l.id === state.activeListId);
             if (!list) return;
 
@@ -913,16 +1119,16 @@
             const item = category.items.find(i => i.name === itemName);
             if (!item) return;
 
-            // Exklusives Umschalten: Wenn bereits aktiv -> zurück auf 'open', sonst neuen Status setzen
             if (item.status === targetStatus) {
                 item.status = 'open';
             } else {
                 item.status = targetStatus;
             }
 
-            saveState();
+            saveLocalFallbackState();
             renderActiveList();
-        }
+            await saveListToCloud(list);
+        };
 
         function renderActiveList() {
             const list = state.lists.find(l => l.id === state.activeListId);
@@ -1096,16 +1302,17 @@
         // 6. EINSTELLUNGEN, DATEI-UPLOAD & DEMO-VORLAGE
         // =========================================================================
 
-        function openSettingsModal() {
+        window.openSettingsModal = function() {
             document.getElementById('onedrive-url-input').value = state.oneDriveUrl;
+            updateRoomCodeUI();
             document.getElementById('settings-modal').classList.remove('hidden');
-        }
+        };
 
-        function closeSettingsModal() {
+        window.closeSettingsModal = function() {
             document.getElementById('settings-modal').classList.add('hidden');
-        }
+        };
 
-        async function saveAndTestOneDriveUrl() {
+        window.saveAndTestOneDriveUrl = async function() {
             const urlInput = document.getElementById('onedrive-url-input').value.trim();
             if (!urlInput) {
                 showToast('Bitte gib einen OneDrive-Link ein.', 'error');
@@ -1124,20 +1331,20 @@
             if (success) {
                 await clearSavedFileHandle();
                 state.oneDriveUrl = urlInput;
-                saveState();
+                await saveMetaToCloud();
                 updateSourceStatusUI();
-                mergeTemplateIntoAllLists();
+                await mergeTemplateIntoAllLists();
                 closeSettingsModal();
-                showToast('OneDrive Excel erfolgreich verbunden & geladen!', 'success');
+                showToast('OneDrive Excel erfolgreich verbunden & in der Cloud gespeichert!', 'success');
             }
-        }
+        };
 
         /**
          * Öffnet den modernen Dateiauswahldialog (File System Access API) und speichert
          * die Referenz dauerhaft in IndexedDB, sodass bei zukünftigen Aktualisierungen
          * die Datei direkt ohne erneutes Suchen gelesen werden kann.
          */
-        async function pickPersistentLocalFile() {
+        window.pickPersistentLocalFile = async function() {
             if ('showOpenFilePicker' in window) {
                 try {
                     const [fileHandle] = await window.showOpenFilePicker({
@@ -1156,11 +1363,11 @@
                         state.oneDriveUrl = ''; // OneDrive-URL zurücksetzen, da lokale Datei aktiv ist
                         state.linkedFileName = fileHandle.name;
                         await saveFileHandle(fileHandle);
-                        saveState();
+                        await saveMetaToCloud();
                         updateSourceStatusUI();
-                        mergeTemplateIntoAllLists();
+                        await mergeTemplateIntoAllLists();
                         closeSettingsModal();
-                        showToast(`Datei „${fileHandle.name}“ dauerhaft verknüpft!`, 'success');
+                        showToast(`Datei „${fileHandle.name}“ verknüpft & synchronisiert!`, 'success');
                     }
                     return;
                 } catch (err) {
@@ -1171,7 +1378,7 @@
 
             // Fallback für Browser ohne File System Access API
             document.getElementById('local-xlsx-input').click();
-        }
+        };
 
         async function readFromSavedFileHandle(fileHandle, requestPermissionIfNeeded = true) {
             try {
@@ -1190,7 +1397,7 @@
                     state.masterTemplate = parsed;
                     state.linkedFileName = file.name;
                     state.lastSync = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-                    saveState();
+                    await saveMetaToCloud();
                     updateSourceStatusUI();
                     return true;
                 } else {
@@ -1203,31 +1410,32 @@
             }
         }
 
-        function handleLocalFileUpload(event) {
+        window.handleLocalFileUpload = function(event) {
             const file = event.target.files[0];
             if (!file) return;
 
             const reader = new FileReader();
-            reader.onload = function(e) {
+            reader.onload = async function(e) {
                 const parsed = parseExcelArrayBuffer(e.target.result);
                 if (parsed && parsed.length > 0) {
                     state.oneDriveUrl = '';
                     state.linkedFileName = file.name;
                     state.masterTemplate = parsed;
                     state.lastSync = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-                    saveState();
+                    saveLocalFallbackState();
+                    await saveMetaToCloud();
                     updateSourceStatusUI();
-                    mergeTemplateIntoAllLists();
+                    await mergeTemplateIntoAllLists();
                     closeSettingsModal();
-                    showToast(`Datei „${file.name}“ erfolgreich eingelesen!`, 'success');
+                    showToast(`Datei „${file.name}“ eingelesen!`, 'success');
                 } else {
                     showToast('Konnte keine Kategorien in Zeile 1 finden.', 'error');
                 }
             };
             reader.readAsArrayBuffer(file);
-        }
+        };
 
-        function loadDemoTemplate() {
+        window.loadDemoTemplate = async function() {
             state.masterTemplate = [
                 {
                     name: 'Kleidung',
@@ -1251,12 +1459,13 @@
                 }
             ];
             state.lastSync = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
-            saveState();
+            saveLocalFallbackState();
+            await saveMetaToCloud();
             updateSourceStatusUI();
-            mergeTemplateIntoAllLists();
+            await mergeTemplateIntoAllLists();
             closeSettingsModal();
             showToast('Demo-Vorlage geladen! Erstelle jetzt eine Packliste.', 'success');
-        }
+        };
 
         // =========================================================================
         // 7. HILFSFUNKTIONEN & PWA MANIFEST
