@@ -378,8 +378,16 @@
         import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
         // Globale Cloud-Variablen
-        const appId = typeof __app_id !== 'undefined' ? __app_id : 'ferien-packliste-default';
-        let activeFirebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'packliste-d84fd';
+        let activeFirebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {
+            apiKey: "AIzaSyBYrp0BeElJVzgyahOr1SjI5cyy1S8KXPc",
+            authDomain: "packliste-d84fd.firebaseapp.com",
+            projectId: "packliste-d84fd",
+            storageBucket: "packliste-d84fd.firebasestorage.app",
+            messagingSenderId: "486319651317",
+            appId: "1:486319651317:web:46dd952020241ea8d088bc",
+            measurementId: "G-W5V2BRDJ40"
+        };
         let db = null;
         let auth = null;
         let currentUser = null;
