@@ -1,17 +1,17 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="de" class="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta name="theme-color" content="#262626">
+    <meta name="theme-color" content="#000000">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="application-name" content="Packliste">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black">
     <meta name="apple-mobile-web-app-title" content="Packliste">
     <link id="apple-touch-icon" rel="apple-touch-icon" href="">
     <link id="app-favicon" rel="icon" type="image/png" href="">
-    <title>Ferien-Packliste</title>
+    <title>Packliste</title>
 
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -26,24 +26,25 @@
 
     <script>
         tailwind.config = {
+            darkMode: 'class',
             theme: {
                 extend: {
                     fontFamily: {
                         sans: ['Inter', 'sans-serif'],
                     },
                     colors: {
-                        // Farbpalette exakt abgestimmt auf die Excel-Datei (#262626 Anthrazit, #F2F2F2 Hellgrau, #BFBFBF Silber)
+                        // Akzentfarbe Orange passend zur Excel-Datei
                         teal: {
-                            50: '#f5f5f5',
-                            100: '#e5e5e5',
-                            200: '#d4d4d4',
-                            300: '#bfbfbf',
-                            400: '#a3a3a3',
-                            500: '#525252',
-                            600: '#333333',
-                            700: '#262626',
-                            800: '#1f1f1f',
-                            900: '#141414',
+                            50: '#fff7ed',
+                            100: '#ffedd5',
+                            200: '#fed7aa',
+                            300: '#fdba74',
+                            400: '#fb923c',
+                            500: '#f97316',
+                            600: '#ea580c',
+                            700: '#c2410c',
+                            800: '#9a3412',
+                            900: '#7c2d12',
                         }
                     }
                 }
@@ -54,25 +55,51 @@
     <style>
         body {
             font-family: 'Inter', sans-serif;
-            background-color: #f3f4f6;
+            background-color: #000000;
+            color: #f5f5f5;
             -webkit-tap-highlight-color: transparent;
             overscroll-behavior-y: contain;
         }
-/* ... existing code ... -->
+        /* Versteckt Scrollbars in horizontalen Bereichen, behält Scrollfunktion */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Sanfte Checkbox-Animation */
+        .check-btn {
+            transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .check-btn:active {
+            transform: scale(0.88);
+        }
+    </style>
+</head>
+<body class="bg-black text-neutral-100 antialiased selection:bg-orange-500/30 min-h-screen flex flex-col">
+
+    <!-- Toast-Benachrichtigungen (Ersatz für alert()) -->
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-11/12 max-w-md pointer-events-none"></div>
+
+    <!-- ===================================================================== -->
+    <!-- ANSICHT 1: STARTBILDSCHIRM                                            -->
+    <!-- ===================================================================== -->
+    <div id="home-view" class="flex-1 flex flex-col max-w-lg w-full mx-auto pb-10 bg-black">
         <!-- Header -->
-        <header class="bg-gradient-to-br from-neutral-800 via-neutral-900 to-black text-white pt-10 pb-8 px-6 rounded-b-3xl shadow-lg border-b border-neutral-700/60">
+        <header class="bg-neutral-950 text-white pt-10 pb-8 px-6 rounded-b-3xl shadow-lg border-b border-neutral-800">
             <div class="flex items-center justify-between">
                 <div>
-                    <p class="text-neutral-400 text-xs font-semibold uppercase tracking-wider mb-1">Reiseplaner & Sync</p>
-                    <h1 class="text-2xl font-bold tracking-tight flex items-center gap-2 text-white">
-                        <svg class="w-7 h-7 text-neutral-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <p class="text-orange-400 text-xs font-semibold uppercase tracking-wider mb-1">Reiseplaner & Sync</p>
+                    <h1 class="text-2xl font-bold tracking-tight flex items-center gap-2.5 text-white">
+                        <svg class="w-7 h-7 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 13.255A23.931 23.931 0 0112 15c-3.183 0-6.22-.62-9-1.745M16 6V4a2 2 0 00-2-2h-4a2 2 0 00-2 2v2m4 6h.01M5 20h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path>
                         </svg>
-                        Ferien-Packliste
+                        Packliste
                     </h1>
                 </div>
-                <button onclick="openSettingsModal()" class="p-2.5 bg-white/10 hover:bg-white/20 rounded-xl transition backdrop-blur-sm border border-white/10" title="OneDrive & Excel Einstellungen">
-                    <svg class="w-6 h-6 text-neutral-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <button onclick="openSettingsModal()" class="p-2.5 bg-neutral-900 hover:bg-neutral-800 rounded-xl transition border border-neutral-800" title="OneDrive & Excel Einstellungen">
+                    <svg class="w-6 h-6 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
                     </svg>
@@ -80,24 +107,24 @@
             </div>
 
             <!-- Cloud-Sync Status-Badge -->
-            <div class="mt-3 flex items-center justify-between text-[11px] bg-white/5 border border-white/10 px-3 py-1.5 rounded-xl text-neutral-300">
+            <div class="mt-3 flex items-center justify-between text-[11px] bg-neutral-900 border border-neutral-800 px-3 py-1.5 rounded-xl text-neutral-300">
                 <span class="flex items-center gap-1.5">
-                    <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+                    <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-orange-400"></span>
                     <span id="cloud-status-text">Verbinde Cloud-Speicher...</span>
                 </span>
-                <button onclick="openSettingsModal()" class="underline font-semibold text-neutral-200 hover:text-white">Geräte-Code</button>
+                <button onclick="openSettingsModal()" class="underline font-semibold text-orange-400 hover:text-orange-300">Geräte-Code</button>
             </div>
 
             <!-- Datenquellen-Statuskarte -->
-            <div class="mt-4 bg-white/10 border border-white/15 rounded-2xl p-3.5 flex items-center justify-between backdrop-blur-sm">
+            <div class="mt-4 bg-neutral-900 border border-neutral-800 rounded-2xl p-3.5 flex items-center justify-between">
                 <div class="flex items-center gap-3 overflow-hidden">
-                    <div id="source-status-dot" class="w-3 h-3 rounded-full bg-amber-400 shrink-0"></div>
+                    <div id="source-status-dot" class="w-3 h-3 rounded-full bg-orange-400 shrink-0"></div>
                     <div class="truncate">
                         <p id="source-status-title" class="text-xs font-semibold text-white truncate">Keine Excel-Quelle verbunden</p>
-                        <p id="source-status-sub" class="text-[11px] text-neutral-300 truncate">Tippe auf das Zahnrad oder lade die Demo</p>
+                        <p id="source-status-sub" class="text-[11px] text-neutral-400 truncate">Tippe auf das Zahnrad oder lade die Demo</p>
                     </div>
                 </div>
-                <button onclick="openSettingsModal()" class="text-xs font-semibold bg-white text-neutral-900 px-3 py-1.5 rounded-lg shadow-sm hover:bg-neutral-200 shrink-0 ml-2 transition">
+                <button onclick="openSettingsModal()" class="text-xs font-semibold bg-orange-500 text-white px-3 py-1.5 rounded-lg shadow-sm hover:bg-orange-600 shrink-0 ml-2 transition">
                     Einrichten
                 </button>
             </div>
@@ -108,19 +135,19 @@
             
             <!-- Neue Packliste erstellen -->
             <section>
-                <button onclick="openCreateListModal()" class="w-full bg-neutral-800 hover:bg-neutral-900 active:bg-black text-white font-semibold py-4 px-5 rounded-2xl shadow-md shadow-neutral-900/15 border border-neutral-700 flex items-center justify-between transition">
+                <button onclick="openCreateListModal()" class="w-full bg-gradient-to-r from-orange-600 to-orange-500 hover:from-orange-500 hover:to-orange-400 active:from-orange-700 active:to-orange-600 text-white font-semibold py-4 px-5 rounded-2xl shadow-lg shadow-orange-500/15 border border-orange-400/30 flex items-center justify-between transition">
                     <div class="flex items-center gap-3.5">
-                        <div class="bg-white/15 p-2 rounded-xl">
-                            <svg class="w-6 h-6 text-neutral-100" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <div class="bg-black/20 p-2 rounded-xl">
+                            <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"></path>
                             </svg>
                         </div>
                         <div class="text-left">
                             <span class="block text-base">Neue Packliste erstellen</span>
-                            <span class="block text-xs font-normal text-neutral-300">Aktuelle Excel-Vorlage übernehmen</span>
+                            <span class="block text-xs font-normal text-orange-100">Aktuelle Excel-Vorlage übernehmen</span>
                         </div>
                     </div>
-                    <svg class="w-5 h-5 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <svg class="w-5 h-5 text-orange-100" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
                     </svg>
                 </button>
@@ -129,8 +156,8 @@
             <!-- Bestehende Packlisten -->
             <section>
                 <div class="flex items-center justify-between mb-3 px-1">
-                    <h2 class="text-sm font-bold text-slate-700 uppercase tracking-wider">Bestehende Packlisten</h2>
-                    <span id="lists-count-badge" class="text-xs font-semibold bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full">0</span>
+                    <h2 class="text-sm font-bold text-neutral-400 uppercase tracking-wider">Bestehende Packlisten</h2>
+                    <span id="lists-count-badge" class="text-xs font-semibold bg-neutral-900 border border-neutral-800 text-orange-400 px-2.5 py-0.5 rounded-full">0</span>
                 </div>
 
                 <div id="existing-lists-container" class="space-y-3">
@@ -143,22 +170,22 @@
     <!-- ===================================================================== -->
     <!-- ANSICHT 2: PACKLISTEN-DETAILANSICHT                                   -->
     <!-- ===================================================================== -->
-    <div id="list-view" class="hidden flex-1 flex flex-col max-w-lg w-full mx-auto pb-12">
+    <div id="list-view" class="hidden flex-1 flex flex-col max-w-lg w-full mx-auto pb-12 bg-black">
         
         <!-- Sticky Top-Bar -->
-        <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 py-3 shadow-sm">
+        <header class="sticky top-0 z-30 bg-black/95 backdrop-blur-md border-b border-neutral-800 px-4 py-3 shadow-md">
             <div class="flex items-center justify-between gap-2">
-                <button onclick="showHomeView()" class="p-2 -ml-2 text-slate-600 hover:text-teal-700 hover:bg-slate-100 rounded-xl transition flex items-center gap-1">
+                <button onclick="showHomeView()" class="p-2 -ml-2 text-neutral-300 hover:text-orange-400 hover:bg-neutral-900 rounded-xl transition flex items-center gap-1">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"></path>
                     </svg>
                     <span class="text-sm font-medium">Listen</span>
                 </button>
 
-                <h1 id="active-list-title" class="text-base font-bold text-slate-800 truncate flex-1 text-center">Urlaub</h1>
+                <h1 id="active-list-title" class="text-base font-bold text-white truncate flex-1 text-center">Urlaub</h1>
 
                 <!-- Manueller Aktualisieren-Button -->
-                <button id="sync-now-btn" onclick="syncActiveListWithExcel(true)" class="p-2 text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-xl transition flex items-center gap-1.5" title="Mit Excel abgleichen">
+                <button id="sync-now-btn" onclick="syncActiveListWithExcel(true)" class="p-2 text-orange-400 bg-orange-500/15 hover:bg-orange-500/25 border border-orange-500/30 rounded-xl transition flex items-center gap-1.5" title="Mit Excel abgleichen">
                     <svg id="sync-icon" class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
                     </svg>
@@ -168,22 +195,22 @@
 
             <!-- Fortschrittsbalken -->
             <div class="mt-3">
-                <div class="flex justify-between text-xs font-medium text-slate-500 mb-1">
+                <div class="flex justify-between text-xs font-medium text-neutral-400 mb-1">
                     <span id="progress-text">0 von 0 eingepackt</span>
-                    <span id="progress-percent" class="text-teal-700 font-bold">0%</span>
+                    <span id="progress-percent" class="text-orange-400 font-bold">0%</span>
                 </div>
-                <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                    <div id="progress-bar" class="bg-teal-600 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
+                <div class="w-full bg-neutral-900 rounded-full h-2 overflow-hidden border border-neutral-800">
+                    <div id="progress-bar" class="bg-orange-500 h-2 rounded-full transition-all duration-300" style="width: 0%"></div>
                 </div>
             </div>
         </header>
 
         <!-- Legende für Kontrollkästchen -->
-        <div class="px-4 pt-3 pb-1 flex items-center justify-between text-[11px] text-slate-500">
+        <div class="px-4 pt-3 pb-1 flex items-center justify-between text-[11px] text-neutral-400">
             <span>Tippe auf eine Kategorie zum Öffnen</span>
             <div class="flex items-center gap-3">
-                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span> Eingepackt</span>
-                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-slate-400 inline-block"></span> Nicht nötig</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-orange-500 inline-block"></span> Eingepackt</span>
+                <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-neutral-600 inline-block"></span> Nicht nötig</span>
             </div>
         </div>
 
@@ -196,17 +223,17 @@
     <!-- ===================================================================== -->
     <!-- MODAL: NEUE PACKLISTE ERSTELLEN                                       -->
     <!-- ===================================================================== -->
-    <div id="create-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl transform transition-all">
-            <h3 class="text-lg font-bold text-slate-800 mb-1">Neue Packliste</h3>
-            <p class="text-xs text-slate-500 mb-4">Gib deiner Reise einen Namen. Die aktuellen Kategorien und Artikel aus deiner Excel-Vorlage werden geladen.</p>
+    <div id="create-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-neutral-950 border border-neutral-800 rounded-3xl max-w-md w-full p-6 shadow-2xl transform transition-all">
+            <h3 class="text-lg font-bold text-white mb-1">Neue Packliste</h3>
+            <p class="text-xs text-neutral-400 mb-4">Gib deiner Reise einen Namen. Die aktuellen Kategorien und Artikel aus deiner Excel-Vorlage werden geladen.</p>
             
-            <label class="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">Name der Reise / Liste</label>
-            <input type="text" id="new-list-name-input" placeholder="z. B. Sommerurlaub Italien 2026" class="w-full px-4 py-3 rounded-xl border border-slate-300 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none text-sm mb-5" onkeydown="if(event.key==='Enter') confirmCreateList()">
+            <label class="block text-xs font-semibold text-orange-400 uppercase tracking-wider mb-1.5">Name der Reise / Liste</label>
+            <input type="text" id="new-list-name-input" placeholder="z. B. Sommerurlaub Italien 2026" class="w-full px-4 py-3 rounded-xl bg-neutral-900 border border-neutral-700 text-white placeholder-neutral-500 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 outline-none text-sm mb-5" onkeydown="if(event.key==='Enter') confirmCreateList()">
 
             <div class="flex gap-3">
-                <button onclick="closeCreateListModal()" class="flex-1 py-3 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition">Abbrechen</button>
-                <button onclick="confirmCreateList()" class="flex-1 py-3 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-sm shadow-md transition">Erstellen</button>
+                <button onclick="closeCreateListModal()" class="flex-1 py-3 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-300 font-semibold text-sm transition">Abbrechen</button>
+                <button onclick="confirmCreateList()" class="flex-1 py-3 px-4 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-semibold text-sm shadow-md transition">Erstellen</button>
             </div>
         </div>
     </div>
@@ -214,11 +241,11 @@
     <!-- ===================================================================== -->
     <!-- MODAL: ONEDRIVE & EXCEL EINSTELLUNGEN                                 -->
     <!-- ===================================================================== -->
-    <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-        <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-md w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-neutral-950 border border-neutral-800 rounded-t-3xl sm:rounded-3xl max-w-md w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div class="flex items-center justify-between mb-4">
-                <h3 class="text-lg font-bold text-slate-800">Excel & OneDrive Sync</h3>
-                <button onclick="closeSettingsModal()" class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg">
+                <h3 class="text-lg font-bold text-white">Excel & OneDrive Sync</h3>
+                <button onclick="closeSettingsModal()" class="p-1.5 text-neutral-400 hover:text-white rounded-lg">
                     <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
                     </svg>
@@ -226,32 +253,32 @@
             </div>
 
             <!-- 0. Geräteübergreifender Cloud-Sync Code -->
-            <div class="mb-5 bg-teal-50/80 border border-teal-200/80 rounded-2xl p-3.5">
-                <label class="block text-xs font-bold text-teal-900 uppercase tracking-wider mb-1">Geräte-Sync Code (Cloud)</label>
-                <p class="text-[11px] text-teal-800/80 mb-2.5">Nutze denselben Code auf Smartphone, Tablet & PC, um alle Packlisten und Häkchen live zu teilen.</p>
+            <div class="mb-5 bg-neutral-900 border border-orange-500/30 rounded-2xl p-3.5">
+                <label class="block text-xs font-bold text-orange-400 uppercase tracking-wider mb-1">Geräte-Sync Code (Cloud)</label>
+                <p class="text-[11px] text-neutral-400 mb-2.5">Nutze denselben Code auf Smartphone, Tablet & PC, um alle Packlisten und Häkchen live zu teilen.</p>
                 <div class="flex gap-2">
-                    <input type="text" id="sync-room-input" placeholder="z. B. familie-mueller" class="flex-1 px-3 py-2 rounded-xl border border-teal-300 bg-white focus:border-teal-600 outline-none text-xs font-mono font-bold text-slate-800">
-                    <button onclick="switchSyncRoom()" class="px-3.5 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs transition shrink-0">
+                    <input type="text" id="sync-room-input" placeholder="z. B. familie-mueller" class="flex-1 px-3 py-2 rounded-xl border border-neutral-700 bg-black focus:border-orange-500 outline-none text-xs font-mono font-bold text-white">
+                    <button onclick="switchSyncRoom()" class="px-3.5 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-semibold text-xs transition shrink-0">
                         Verbinden
                     </button>
                 </div>
-                <div class="mt-2 flex items-center justify-between text-[11px] text-teal-700">
-                    <span>Aktiver Code: <strong id="current-room-display" class="font-mono">...</strong></span>
-                    <button onclick="copySyncRoomCode()" class="underline font-semibold hover:text-teal-900">Code kopieren</button>
+                <div class="mt-2 flex items-center justify-between text-[11px] text-neutral-400">
+                    <span>Aktiver Code: <strong id="current-room-display" class="font-mono text-orange-400">...</strong></span>
+                    <button onclick="copySyncRoomCode()" class="underline font-semibold text-orange-400 hover:text-orange-300">Code kopieren</button>
                 </div>
 
                 <!-- Eigene Firebase-Konfiguration für extern gehostete Webseiten (GitHub Pages / Netlify) -->
-                <div id="custom-firebase-box" class="mt-3 pt-3 border-t border-teal-200/80">
-                    <button type="button" onclick="toggleFirebaseConfigArea()" class="text-[11px] font-semibold text-teal-800 hover:text-teal-950 flex items-center justify-between w-full">
+                <div id="custom-firebase-box" class="mt-3 pt-3 border-t border-neutral-800">
+                    <button type="button" onclick="toggleFirebaseConfigArea()" class="text-[11px] font-semibold text-neutral-300 hover:text-orange-400 flex items-center justify-between w-full">
                         <span>Eigene Cloud-Datenbank verbinden (für GitHub/Netlify)</span>
                         <span id="fb-config-arrow">▼</span>
                     </button>
                     <div id="firebase-config-area" class="hidden mt-2 space-y-2">
-                        <p class="text-[11px] text-slate-600 leading-relaxed">
-                            Für die Sync-Funktion auf deiner eigenen Webseite: Erstelle auf <strong>console.firebase.google.com</strong> ein kostenloses Projekt (Firestore + Anonyme Anmeldung aktivieren) und füge hier das <code>firebaseConfig</code>-Objekt ein:
+                        <p class="text-[11px] text-neutral-400 leading-relaxed">
+                            Für die Sync-Funktion auf deiner eigenen Webseite: Erstelle auf <strong class="text-neutral-200">console.firebase.google.com</strong> ein kostenloses Projekt (Firestore + Anonyme Anmeldung aktivieren) und füge hier das <code class="text-orange-400">firebaseConfig</code>-Objekt ein:
                         </p>
-                        <textarea id="firebase-config-input" rows="4" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "...", ...}' class="w-full p-2.5 rounded-xl border border-teal-300 bg-white text-[11px] font-mono outline-none focus:border-teal-600"></textarea>
-                        <button type="button" onclick="saveCustomFirebaseConfig()" class="w-full py-2 px-3 rounded-xl bg-teal-800 hover:bg-teal-900 text-white font-semibold text-xs transition">
+                        <textarea id="firebase-config-input" rows="4" placeholder='{"apiKey": "...", "authDomain": "...", "projectId": "...", ...}' class="w-full p-2.5 rounded-xl border border-neutral-700 bg-black text-neutral-200 text-[11px] font-mono outline-none focus:border-orange-500"></textarea>
+                        <button type="button" onclick="saveCustomFirebaseConfig()" class="w-full py-2 px-3 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-semibold text-xs transition">
                             Cloud-Datenbank speichern & verbinden
                         </button>
                     </div>
@@ -260,29 +287,29 @@
 
             <!-- 1. OneDrive Sharing Link -->
             <div class="mb-5">
-                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">1. OneDrive Freigabelink (.xlsx)</label>
-                <p class="text-xs text-slate-500 mb-2">Füge hier den Link aus OneDrive („Teilen“ → „Link kopieren“ → „Jeder mit dem Link“) ein.</p>
-                <input type="url" id="onedrive-url-input" placeholder="https://1drv.ms/x/... oder https://onedrive.live.com/..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20 outline-none text-xs font-mono mb-2">
-                <button onclick="saveAndTestOneDriveUrl()" id="test-onedrive-btn" class="w-full py-2.5 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs shadow-sm transition flex items-center justify-center gap-2">
+                <label class="block text-xs font-bold text-neutral-200 uppercase tracking-wider mb-1.5">1. OneDrive Freigabelink (.xlsx)</label>
+                <p class="text-xs text-neutral-400 mb-2">Füge hier den Link aus OneDrive („Teilen“ → „Link kopieren“ → „Jeder mit dem Link“) ein.</p>
+                <input type="url" id="onedrive-url-input" placeholder="https://1drv.ms/x/... oder https://onedrive.live.com/..." class="w-full px-3.5 py-2.5 rounded-xl bg-black border border-neutral-700 text-white placeholder-neutral-600 focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20 outline-none text-xs font-mono mb-2">
+                <button onclick="saveAndTestOneDriveUrl()" id="test-onedrive-btn" class="w-full py-2.5 px-4 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-semibold text-xs shadow-sm transition flex items-center justify-center gap-2">
                     <span>Link speichern & jetzt laden</span>
                 </button>
-                <p class="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
-                    Tipp: Falls der normale Link blockiert wird, wähle in OneDrive am PC <strong>Datei → Teilen → Einbetten</strong> und kopiere den Link aus dem <code>src="..."</code>-Attribut.
+                <p class="text-[11px] text-neutral-500 mt-1.5 leading-relaxed">
+                    Tipp: Falls der normale Link blockiert wird, wähle in OneDrive am PC <strong class="text-neutral-300">Datei → Teilen → Einbetten</strong> und kopiere den Link aus dem <code class="text-orange-400">src="..."</code>-Attribut.
                 </p>
             </div>
 
             <div class="relative flex py-2 items-center mb-5">
-                <div class="flex-grow border-t border-slate-200"></div>
-                <span class="flex-shrink mx-3 text-xs text-slate-400 font-medium">ODER DAUERHAFTE LOKALE DATEI</span>
-                <div class="flex-grow border-t border-slate-200"></div>
+                <div class="flex-grow border-t border-neutral-800"></div>
+                <span class="flex-shrink mx-3 text-xs text-neutral-500 font-medium">ODER DAUERHAFTE LOKALE DATEI</span>
+                <div class="flex-grow border-t border-neutral-800"></div>
             </div>
 
             <!-- 2. Lokaler Datei-Upload (mit dauerhafter Verknüpfung via File System Access API) -->
             <div class="mb-5">
-                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">2. Excel-Datei dauerhaft verknüpfen (.xlsx)</label>
-                <p class="text-xs text-slate-500 mb-2">Wähle die Datei einmalig aus (z. B. aus deinem OneDrive-Ordner auf dem Handy). Die App merkt sich die Datei für zukünftige Synchronisationen.</p>
-                <button type="button" onclick="pickPersistentLocalFile()" class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border-2 border-dashed border-slate-300 hover:border-teal-500 bg-slate-50 hover:bg-teal-50/50 text-slate-700 font-semibold text-xs cursor-pointer transition">
-                    <svg class="w-4 h-4 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <label class="block text-xs font-bold text-neutral-200 uppercase tracking-wider mb-1.5">2. Excel-Datei dauerhaft verknüpfen (.xlsx)</label>
+                <p class="text-xs text-neutral-400 mb-2">Wähle die Datei einmalig aus (z. B. aus deinem OneDrive-Ordner auf dem Handy). Die App merkt sich die Datei für zukünftige Synchronisationen.</p>
+                <button type="button" onclick="pickPersistentLocalFile()" class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border-2 border-dashed border-neutral-700 hover:border-orange-500 bg-neutral-900 hover:bg-neutral-800 text-neutral-200 font-semibold text-xs cursor-pointer transition">
+                    <svg class="w-4 h-4 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
                     </svg>
                     <span>.xlsx Datei wählen & verknüpfen</span>
@@ -290,33 +317,14 @@
                 <input type="file" id="local-xlsx-input" accept=".xlsx,.xls" class="hidden" onchange="handleLocalFileUpload(event)">
             </div>
 
-            <div class="relative flex py-2 items-center mb-5">
-                <div class="flex-grow border-t border-slate-200"></div>
-                <span class="flex-shrink mx-3 text-xs text-slate-400 font-medium">ODER ALTERNATIVEN</span>
-                <div class="flex-grow border-t border-slate-200"></div>
-            </div>
-
-            <!-- 2. Lokaler Datei-Upload (Fallback) -->
-            <div class="mb-5">
-                <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">2. Excel-Datei direkt wählen (.xlsx)</label>
-                <p class="text-xs text-slate-500 mb-2">Falls OneDrive den direkten Browser-Abruf blockiert, kannst du die Datei hier direkt vom Handy auswählen.</p>
-                <label class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border-2 border-dashed border-slate-300 hover:border-teal-500 bg-slate-50 hover:bg-teal-50/50 text-slate-700 font-semibold text-xs cursor-pointer transition">
-                    <svg class="w-4 h-4 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
-                    </svg>
-                    <span>.xlsx Datei vom Gerät auswählen</span>
-                    <input type="file" id="local-xlsx-input" accept=".xlsx,.xls" class="hidden" onchange="handleLocalFileUpload(event)">
-                </label>
-            </div>
-
             <!-- 3. Demo-Vorlage -->
-            <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
+            <div class="bg-neutral-900 p-3.5 rounded-2xl border border-neutral-800">
                 <div class="flex items-center justify-between">
                     <div>
-                        <p class="text-xs font-bold text-slate-700">3. Demo-Vorlage testen</p>
-                        <p class="text-[11px] text-slate-500">Lädt typische Ferien-Kategorien zum Ausprobieren</p>
+                        <p class="text-xs font-bold text-neutral-200">3. Demo-Vorlage testen</p>
+                        <p class="text-[11px] text-neutral-400">Lädt typische Pack-Kategorien zum Ausprobieren</p>
                     </div>
-                    <button onclick="loadDemoTemplate()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold transition">
+                    <button onclick="loadDemoTemplate()" class="px-3 py-2 rounded-xl bg-neutral-800 hover:bg-orange-500 text-white text-xs font-semibold border border-neutral-700 hover:border-orange-500 transition">
                         Demo laden
                     </button>
                 </div>
@@ -327,12 +335,12 @@
     <!-- ===================================================================== -->
     <!-- MODAL: BESTÄTIGUNGSDIALOG (Ersatz für confirm())                      -->
     <!-- ===================================================================== -->
-    <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl">
-            <h3 id="confirm-title" class="text-lg font-bold text-slate-800 mb-2">Packliste löschen?</h3>
-            <p id="confirm-message" class="text-xs text-slate-600 mb-5">Möchtest du diese Packliste wirklich unwiderruflich löschen?</p>
+    <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-neutral-950 border border-neutral-800 rounded-3xl max-w-sm w-full p-6 shadow-2xl">
+            <h3 id="confirm-title" class="text-lg font-bold text-white mb-2">Packliste löschen?</h3>
+            <p id="confirm-message" class="text-xs text-neutral-400 mb-5">Möchtest du diese Packliste wirklich unwiderruflich löschen?</p>
             <div class="flex gap-3">
-                <button onclick="closeConfirmModal()" class="flex-1 py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition">Abbrechen</button>
+                <button onclick="closeConfirmModal()" class="flex-1 py-2.5 px-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-neutral-800 text-neutral-300 font-semibold text-sm transition">Abbrechen</button>
                 <button id="confirm-ok-btn" class="flex-1 py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm shadow-sm transition">Löschen</button>
             </div>
         </div>
@@ -477,7 +485,6 @@
             const dot = document.getElementById('cloud-status-dot');
             const text = document.getElementById('cloud-status-text');
 
-            // Prüfen, ob eine eigene Firebase-Config im Browser gespeichert wurde
             if (!activeFirebaseConfig) {
                 const savedFbConfig = await getSetting('customFirebaseConfig');
                 if (savedFbConfig) {
@@ -486,7 +493,7 @@
             }
 
             if (!activeFirebaseConfig) {
-                if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+                if (dot) dot.className = 'w-2 h-2 rounded-full bg-orange-400';
                 if (text) text.textContent = 'Lokaler Speicher (Cloud nicht eingerichtet)';
                 loadLocalFallbackState();
                 updateSourceStatusUI();
@@ -506,14 +513,14 @@
                 }
                 currentUser = auth.currentUser;
 
-                if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                if (dot) dot.className = 'w-2 h-2 rounded-full bg-orange-500';
                 if (text) text.textContent = `Cloud aktiv (${state.syncRoomCode})`;
 
                 subscribeToCloudRoom(state.syncRoomCode);
                 return true;
             } catch (err) {
                 console.error('Firebase Init Fehler:', err);
-                if (dot) dot.className = 'w-2 h-2 rounded-full bg-red-400';
+                if (dot) dot.className = 'w-2 h-2 rounded-full bg-red-500';
                 if (text) text.textContent = 'Cloud-Fehler – lokaler Speicher aktiv';
                 loadLocalFallbackState();
                 updateSourceStatusUI();
@@ -630,7 +637,7 @@
             const dot = document.getElementById('cloud-status-dot');
             const text = document.getElementById('cloud-status-text');
             if (db && currentUser) {
-                if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+                if (dot) dot.className = 'w-2 h-2 rounded-full bg-orange-500';
                 if (text) text.textContent = `Cloud aktiv (${state.syncRoomCode})`;
                 subscribeToCloudRoom(state.syncRoomCode);
                 showToast(`Mit Geräte-Code „${newCode}“ verbunden!`, 'success');
@@ -671,10 +678,8 @@
                 return;
             }
             try {
-                // Erlaubt sowohl reines JSON als auch kopierten JS-Code (const firebaseConfig = { ... };)
                 const jsonMatch = raw.match(/\{[\s\S]*\}/);
                 if (!jsonMatch) throw new Error('Kein gültiges Objekt gefunden');
-                // Schlüsselnamen ggf. in doppelte Anführungszeichen umwandeln, falls JS-Objekt kopiert wurde
                 const normalized = jsonMatch[0]
                     .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
                     .replace(/'/g, '"')
@@ -703,7 +708,6 @@
 
             await initCloudSync();
 
-            // Kurze Wartezeit, damit Cloud-Metadaten (wie gespeicherter OneDrive-Link) geladen sind
             setTimeout(async () => {
                 if (state.oneDriveUrl) {
                     showToast('Synchronisiere mit OneDrive...', 'info');
@@ -762,22 +766,15 @@
         // 2. ONEDRIVE LINK-KONVERTIERUNG & EXCEL-PARSING (SheetJS)
         // =========================================================================
 
-        /**
-         * Wandelt alle gängigen OneDrive-Linkformate (1drv.ms, onedrive.live.com,
-         * embed-Links und SharePoint-Links) in direkte Download-URLs um.
-         */
         function buildDownloadCandidates(rawUrl) {
             const url = rawUrl.trim();
             const candidates = [];
 
-            // Falls der Nutzer den kompletten <iframe src="..."> Code aus "Einbetten" eingefügt hat:
             const iframeMatch = url.match(/src=["']([^"']+)["']/i);
             const cleanUrl = iframeMatch ? iframeMatch[1] : url;
 
             try {
                 const parsed = new URL(cleanUrl);
-
-                // Fall A: Neuer OneDrive / SharePoint Link (z. B. https://1drv.ms/x/c/... oder onedrive.live.com/?cid=...&id=...)
                 const resid = parsed.searchParams.get('resid') || parsed.searchParams.get('id');
                 const authkey = parsed.searchParams.get('authkey');
                 if (resid) {
@@ -788,7 +785,6 @@
                     candidates.push(`https://api.allorigins.win/raw?url=${encodeURIComponent(directDownload)}`);
                 }
 
-                // Fall B: Embed-Link zu Download-Link umschreiben
                 if (cleanUrl.includes('/embed')) {
                     const dlFromEmbed = cleanUrl.replace('/embed', '/download');
                     candidates.push(dlFromEmbed);
@@ -797,7 +793,6 @@
                 }
             } catch (e) {}
 
-            // Fall C: Offizielle Microsoft OneDrive Shares API v1.0 (Base64url-kodierte Sharing-URL)
             try {
                 const base64 = btoa(unescape(encodeURIComponent(cleanUrl)))
                     .replace(/=+$/, '')
@@ -808,7 +803,6 @@
                 candidates.push(`https://corsproxy.io/?${encodeURIComponent(apiUrl)}`);
             } catch (e) {}
 
-            // Fall D: Klassischer Parameter-Trick (&download=1) über verschiedene CORS-Proxys
             const directParamUrl = cleanUrl.includes('?')
                 ? (cleanUrl.includes('download=1') ? cleanUrl : `${cleanUrl}&download=1`)
                 : `${cleanUrl}?download=1`;
@@ -830,10 +824,9 @@
                     if (!response.ok) continue;
 
                     const arrayBuffer = await response.arrayBuffer();
-                    // Prüfen, ob wir tatsächlich eine binäre Excel-Datei (ZIP-Header PK) erhalten haben und keine HTML-Loginseite
                     const firstBytes = new Uint8Array(arrayBuffer.slice(0, 4));
-                    const isZipOrOle = (firstBytes[0] === 0x50 && firstBytes[1] === 0x4B) || // .xlsx (ZIP)
-                                       (firstBytes[0] === 0xD0 && firstBytes[1] === 0xCF);   // .xls (OLE)
+                    const isZipOrOle = (firstBytes[0] === 0x50 && firstBytes[1] === 0x4B) ||
+                                       (firstBytes[0] === 0xD0 && firstBytes[1] === 0xCF);
 
                     if (!isZipOrOle) continue;
 
@@ -846,7 +839,6 @@
                         return true;
                     }
                 } catch (err) {
-                    // Nächsten Kandidaten probieren
                     continue;
                 }
             }
@@ -857,17 +849,12 @@
             return false;
         }
 
-        /**
-         * Liest das erste Tabellenblatt einer .xlsx Datei ein.
-         * Zeile 1 = Kategorien, Zeilen darunter = Artikelnamen.
-         */
         function parseExcelArrayBuffer(arrayBuffer) {
             try {
                 const workbook = XLSX.read(arrayBuffer, { type: 'array' });
                 const firstSheetName = workbook.SheetNames[0];
                 const worksheet = workbook.Sheets[firstSheetName];
 
-                // Als 2D-Array einlesen (Zeile 0 = Überschriften/Kategorien)
                 const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
                 if (!rows || rows.length === 0) return [];
 
@@ -899,10 +886,6 @@
             }
         }
 
-        /**
-         * Gleicht eine bestehende Packliste mit einer aktualisierten Excel-Vorlage ab.
-         * Neue Kategorien/Artikel werden hinzugefügt, bestehende Häkchen bleiben erhalten.
-         */
         function mergeTemplateIntoList(list) {
             if (!state.masterTemplate || !list) return 0;
             let addedCount = 0;
@@ -1000,7 +983,7 @@
 
             if (state.masterTemplate && state.masterTemplate.length > 0) {
                 const totalItems = state.masterTemplate.reduce((sum, c) => sum + c.items.length, 0);
-                dot.className = 'w-3 h-3 rounded-full bg-emerald-400 shrink-0';
+                dot.className = 'w-3 h-3 rounded-full bg-orange-500 shrink-0';
                 if (state.oneDriveUrl) {
                     title.textContent = 'OneDrive Excel verbunden';
                 } else if (state.linkedFileName) {
@@ -1010,7 +993,7 @@
                 }
                 sub.textContent = `${state.masterTemplate.length} Kategorien, ${totalItems} Artikel${state.lastSync ? ` • Sync ${state.lastSync}` : ''}`;
             } else {
-                dot.className = 'w-3 h-3 rounded-full bg-amber-400 shrink-0';
+                dot.className = 'w-3 h-3 rounded-full bg-orange-400 shrink-0';
                 title.textContent = 'Keine Excel-Quelle verbunden';
                 sub.textContent = 'Tippe auf das Zahnrad oder lade die Demo';
             }
@@ -1025,9 +1008,9 @@
 
             if (state.lists.length === 0) {
                 container.innerHTML = `
-                    <div class="bg-white border border-dashed border-slate-300 rounded-2xl p-8 text-center">
-                        <p class="text-sm font-semibold text-slate-600 mb-1">Noch keine Packlisten vorhanden</p>
-                        <p class="text-xs text-slate-400">Tippe oben auf „Neue Packliste erstellen“, um deine erste Reise zu planen.</p>
+                    <div class="bg-neutral-950 border border-dashed border-neutral-800 rounded-2xl p-8 text-center">
+                        <p class="text-sm font-semibold text-neutral-300 mb-1">Noch keine Packlisten vorhanden</p>
+                        <p class="text-xs text-neutral-500">Tippe oben auf „Neue Packliste erstellen“, um deine erste Reise zu planen.</p>
                     </div>
                 `;
                 return;
@@ -1036,22 +1019,22 @@
             container.innerHTML = state.lists.map(list => {
                 const stats = calculateListStats(list);
                 return `
-                    <div class="bg-white border border-slate-200/90 rounded-2xl p-4 shadow-xs hover:border-teal-400 transition flex items-center justify-between gap-3">
+                    <div class="bg-neutral-950 border border-neutral-800 rounded-2xl p-4 hover:border-orange-500/60 transition flex items-center justify-between gap-3">
                         <div onclick="openPackList('${escapeJsString(list.id)}')" class="flex-1 min-w-0 cursor-pointer">
-                            <div class="flex items-center justify-between mb-1">
-                                <h3 class="text-base font-bold text-slate-800 truncate">${escapeHtml(list.name)}</h3>
-                                <span class="text-xs font-bold text-teal-700 ml-2 shrink-0">${stats.percent}%</span>
+                            <div class="flex items-center justify-between mb-1.5">
+                                <h3 class="text-base font-bold text-white truncate">${escapeHtml(list.name)}</h3>
+                                <span class="text-xs font-bold text-orange-400 ml-2 shrink-0">${stats.percent}%</span>
                             </div>
-                            <div class="w-full bg-slate-100 rounded-full h-1.5 mb-2 overflow-hidden">
-                                <div class="bg-teal-600 h-1.5 rounded-full transition-all duration-300" style="width: ${stats.percent}%"></div>
+                            <div class="w-full bg-neutral-900 rounded-full h-1.5 mb-2 overflow-hidden border border-neutral-800">
+                                <div class="bg-orange-500 h-1.5 rounded-full transition-all duration-300" style="width: ${stats.percent}%"></div>
                             </div>
-                            <div class="flex items-center justify-between text-[11px] text-slate-400">
+                            <div class="flex items-center justify-between text-[11px] text-neutral-400">
                                 <span>${stats.packed} von ${stats.relevantTotal} eingepackt</span>
                                 <span>Erstellt: ${escapeHtml(list.createdAt || '')}</span>
                             </div>
                         </div>
 
-                        <button onclick="requestDeleteList('${escapeJsString(list.id)}', '${escapeJsString(list.name)}')" class="p-2.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-xl transition shrink-0" title="Packliste löschen">
+                        <button onclick="requestDeleteList('${escapeJsString(list.id)}', '${escapeJsString(list.name)}')" class="p-2.5 text-neutral-500 hover:text-red-500 hover:bg-red-500/10 rounded-xl transition shrink-0" title="Packliste löschen">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
                             </svg>
@@ -1079,7 +1062,7 @@
 
         window.confirmCreateList = async function() {
             const input = document.getElementById('new-list-name-input');
-            const name = input.value.trim() || `Ferien ${new Date().toLocaleDateString('de-DE')}`;
+            const name = input.value.trim() || `Reise ${new Date().toLocaleDateString('de-DE')}`;
 
             const newList = {
                 id: 'list_' + Date.now(),
@@ -1212,9 +1195,7 @@
             document.getElementById('progress-percent').textContent = `${stats.percent}%`;
             document.getElementById('progress-bar').style.width = `${stats.percent}%`;
 
-            // Kategorien sortieren:
-            // 1. Benötigte Kategorien (in ursprünglicher Reihenfolge)
-            // 2. Nicht benötigte Kategorien (ans Ende verschoben)
+            // Kategorien sortieren
             const sortedCategories = [...list.categories].sort((a, b) => {
                 if (a.notNeeded === b.notNeeded) {
                     return a.originalIndex - b.originalIndex;
@@ -1228,10 +1209,6 @@
                 const openItemsCount = cat.items.filter(i => i.status === 'open').length;
                 const totalRelevantItems = cat.items.filter(i => i.status !== 'not_needed').length;
 
-                // Artikel innerhalb der Kategorie nach der exakten Vorgabe sortieren:
-                // 1. Offen (status === 'open')
-                // 2. Eingepackt (status === 'packed')
-                // 3. Nicht benötigt (status === 'not_needed')
                 const statusPriority = { 'open': 1, 'packed': 2, 'not_needed': 3 };
                 const sortedItems = [...cat.items].sort((a, b) => {
                     if (statusPriority[a.status] !== statusPriority[b.status]) {
@@ -1240,16 +1217,16 @@
                     return a.originalIndex - b.originalIndex;
                 });
 
-                // Styling für Kategorie-Karte
+                // Styling für Kategorie-Karte im tiefschwarzen Dark Mode
                 const cardClasses = cat.notNeeded
-                    ? 'bg-slate-100/80 border-slate-200 opacity-60'
+                    ? 'bg-neutral-950/60 border-neutral-900 opacity-50'
                     : isOpen
-                        ? 'bg-white border-teal-500 ring-2 ring-teal-500/15 shadow-md'
-                        : 'bg-white border-slate-200/90 shadow-xs hover:border-slate-300';
+                        ? 'bg-neutral-950 border-orange-500 ring-1 ring-orange-500/30 shadow-lg shadow-orange-500/5'
+                        : 'bg-neutral-950 border-neutral-800 hover:border-neutral-700';
 
                 const titleClasses = cat.notNeeded
-                    ? 'text-slate-400 line-through font-medium'
-                    : 'text-slate-800 font-bold';
+                    ? 'text-neutral-600 line-through font-medium'
+                    : 'text-white font-bold';
 
                 return `
                     <div class="rounded-2xl border transition-all duration-200 overflow-hidden ${cardClasses}">
@@ -1257,24 +1234,24 @@
                         <div onclick="toggleCategoryAccordion('${escapeJsString(cat.name)}')" class="p-4 flex items-center justify-between cursor-pointer select-none">
                             <div class="flex items-center gap-3 min-w-0 flex-1">
                                 <!-- Pfeil-Indikator -->
-                                <svg class="w-5 h-5 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-90 text-teal-600' : 'text-slate-400'}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg class="w-5 h-5 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-90 text-orange-400' : 'text-neutral-500'}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path>
                                 </svg>
                                 
                                 <div class="truncate">
                                     <span class="text-base block truncate ${titleClasses}">${escapeHtml(cat.name)}</span>
                                     ${!cat.notNeeded ? `
-                                        <span class="text-xs ${openItemsCount === 0 && totalRelevantItems > 0 ? 'text-emerald-600 font-semibold' : 'text-slate-400'}">
+                                        <span class="text-xs ${openItemsCount === 0 && totalRelevantItems > 0 ? 'text-orange-400 font-semibold' : 'text-neutral-400'}">
                                             ${openItemsCount === 0 && totalRelevantItems > 0 ? 'Alles eingepackt ✓' : `${openItemsCount} offen`}
                                         </span>
-                                    ` : `<span class="text-[11px] text-slate-400">Kategorie nicht benötigt</span>`}
+                                    ` : `<span class="text-[11px] text-neutral-500">Kategorie nicht benötigt</span>`}
                                 </div>
                             </div>
 
                             <!-- Kontrollkästchen hinter Kategorie: "Nicht benötigt" -->
                             <div onclick="toggleCategoryNotNeeded(event, '${escapeJsString(cat.name)}')" class="pl-3 py-1 flex items-center gap-2 shrink-0" title="Kategorie wird nicht benötigt">
-                                <span class="text-[11px] text-slate-400 hidden sm:inline">Nicht nötig</span>
-                                <button type="button" role="checkbox" aria-checked="${cat.notNeeded}" class="check-btn w-7 h-7 rounded-lg border-2 flex items-center justify-center ${cat.notNeeded ? 'bg-slate-500 border-slate-500 text-white' : 'border-slate-300 bg-slate-50 hover:border-slate-400 text-transparent'}">
+                                <span class="text-[11px] text-neutral-500 hidden sm:inline">Nicht nötig</span>
+                                <button type="button" role="checkbox" aria-checked="${cat.notNeeded}" class="check-btn w-7 h-7 rounded-lg border-2 flex items-center justify-center ${cat.notNeeded ? 'bg-neutral-600 border-neutral-600 text-white' : 'border-neutral-700 bg-neutral-900 hover:border-neutral-500 text-transparent'}">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path>
                                     </svg>
@@ -1282,11 +1259,11 @@
                             </div>
                         </div>
 
-                        <!-- Einklappbarer Artikel-Bereich (nur sichtbar wenn isOpen === true) -->
+                        <!-- Einklappbarer Artikel-Bereich -->
                         ${isOpen ? `
-                            <div class="border-t border-slate-100 bg-slate-50/50 divide-y divide-slate-100">
+                            <div class="border-t border-neutral-800/80 bg-black divide-y divide-neutral-900">
                                 ${sortedItems.length === 0 ? `
-                                    <p class="p-4 text-xs text-slate-400 text-center">Keine Artikel in dieser Kategorie.</p>
+                                    <p class="p-4 text-xs text-neutral-500 text-center">Keine Artikel in dieser Kategorie.</p>
                                 ` : sortedItems.map(item => renderItemRow(cat.name, item)).join('')}
                             </div>
                         ` : ''}
@@ -1295,25 +1272,19 @@
             }).join('');
         }
 
-        /**
-         * Rendert eine einzelne Artikel-Zeile mit den exakten Schriftarten & zwei Kontrollkästchen:
-         * - Offen: kräftigere Schrift (font-semibold text-slate-800)
-         * - Eingepackt (1. Checkbox): weniger fette Schrift (font-light text-slate-600)
-         * - Nicht benötigt (2. Checkbox): ausgegraut (font-normal text-slate-400)
-         */
         function renderItemRow(categoryName, item) {
             const isPacked = item.status === 'packed';
             const isNotNeeded = item.status === 'not_needed';
 
-            let textStyle = 'font-semibold text-slate-800'; // Standard: nicht eingepackt
-            let rowBg = 'bg-white';
+            let textStyle = 'font-semibold text-neutral-100'; // Offen: klar & kräftig weiß
+            let rowBg = 'bg-neutral-950/70';
 
             if (isPacked) {
-                textStyle = 'font-light text-slate-600'; // Weniger fette Schriftart
-                rowBg = 'bg-emerald-50/30';
+                textStyle = 'font-light text-neutral-400'; // Eingepackt: weniger fette Schrift
+                rowBg = 'bg-orange-500/10';
             } else if (isNotNeeded) {
-                textStyle = 'font-normal text-slate-400'; // Ausgegraut
-                rowBg = 'bg-slate-50/80';
+                textStyle = 'font-normal text-neutral-600'; // Nicht benötigt: ausgegraut
+                rowBg = 'bg-black';
             }
 
             return `
@@ -1325,12 +1296,12 @@
 
                     <!-- Zwei exklusive Kontrollkästchen rechts -->
                     <div class="flex items-center gap-2.5 shrink-0">
-                        <!-- 1. Kontrollkästchen: Eingepackt -->
+                        <!-- 1. Kontrollkästchen: Eingepackt (Orange Akzent) -->
                         <button type="button"
                             onclick="toggleItemStatus('${escapeJsString(categoryName)}', '${escapeJsString(item.name)}', 'packed')"
                             title="Eingepackt"
                             aria-label="Eingepackt"
-                            class="check-btn w-8 h-8 rounded-xl border-2 flex items-center justify-center ${isPacked ? 'bg-emerald-500 border-emerald-500 text-white shadow-xs' : 'bg-white border-slate-300 hover:border-emerald-400 text-transparent'}">
+                            class="check-btn w-8 h-8 rounded-xl border-2 flex items-center justify-center ${isPacked ? 'bg-orange-500 border-orange-500 text-white shadow-sm shadow-orange-500/30' : 'bg-neutral-900 border-neutral-700 hover:border-orange-500 text-transparent'}">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>
                             </svg>
@@ -1341,7 +1312,7 @@
                             onclick="toggleItemStatus('${escapeJsString(categoryName)}', '${escapeJsString(item.name)}', 'not_needed')"
                             title="Artikel nicht benötigt"
                             aria-label="Nicht benötigt"
-                            class="check-btn w-8 h-8 rounded-xl border-2 flex items-center justify-center ${isNotNeeded ? 'bg-slate-400 border-slate-400 text-white' : 'bg-white border-slate-300 hover:border-slate-400 text-transparent'}">
+                            class="check-btn w-8 h-8 rounded-xl border-2 flex items-center justify-center ${isNotNeeded ? 'bg-neutral-600 border-neutral-600 text-white' : 'bg-neutral-900 border-neutral-700 hover:border-neutral-500 text-transparent'}">
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path>
                             </svg>
@@ -1356,7 +1327,7 @@
             let relevantTotal = 0;
 
             list.categories.forEach(cat => {
-                if (cat.notNeeded) return; // Nicht benötigte Kategorien zählen nicht in den Fortschritt
+                if (cat.notNeeded) return;
                 cat.items.forEach(item => {
                     if (item.status === 'not_needed') return;
                     relevantTotal++;
@@ -1409,11 +1380,6 @@
             }
         };
 
-        /**
-         * Öffnet den modernen Dateiauswahldialog (File System Access API) und speichert
-         * die Referenz dauerhaft in IndexedDB, sodass bei zukünftigen Aktualisierungen
-         * die Datei direkt ohne erneutes Suchen gelesen werden kann.
-         */
         window.pickPersistentLocalFile = async function() {
             if ('showOpenFilePicker' in window) {
                 try {
@@ -1430,7 +1396,7 @@
 
                     const success = await readFromSavedFileHandle(fileHandle, true);
                     if (success) {
-                        state.oneDriveUrl = ''; // OneDrive-URL zurücksetzen, da lokale Datei aktiv ist
+                        state.oneDriveUrl = '';
                         state.linkedFileName = fileHandle.name;
                         await saveFileHandle(fileHandle);
                         await saveMetaToCloud();
@@ -1441,12 +1407,11 @@
                     }
                     return;
                 } catch (err) {
-                    if (err.name === 'AbortError') return; // Nutzer hat Dialog abgebrochen
+                    if (err.name === 'AbortError') return;
                     console.warn('showOpenFilePicker Fallback:', err);
                 }
             }
 
-            // Fallback für Browser ohne File System Access API
             document.getElementById('local-xlsx-input').click();
         };
 
@@ -1546,9 +1511,9 @@
             const toast = document.createElement('div');
             
             const colors = {
-                success: 'bg-teal-800 text-white border-teal-700',
+                success: 'bg-orange-600 text-white border-orange-400',
                 error: 'bg-red-600 text-white border-red-500',
-                info: 'bg-slate-800 text-white border-slate-700'
+                info: 'bg-neutral-900 text-white border-neutral-700'
             };
 
             toast.className = `${colors[type] || colors.info} border px-4 py-3 rounded-2xl shadow-lg text-xs font-medium text-center transition-all duration-300 transform translate-y-2 opacity-0`;
@@ -1580,8 +1545,7 @@
 
         /**
          * Erzeugt dynamisch hochauflösende PNG-App-Icons via Canvas (192x192 & 512x512)
-         * sowie das Web-App-Manifest und einen minimalen Service Worker für Android Chrome,
-         * damit "Zum Startbildschirm hinzufügen" als vollwertige native App erkannt wird.
+         * im tiefschwarzen Design mit leuchtend orangem Koffer-Häkchen.
          */
         function generateAppIconDataUrl(size) {
             const canvas = document.createElement('canvas');
@@ -1589,16 +1553,13 @@
             canvas.height = size;
             const ctx = canvas.getContext('2d');
 
-            // Hintergrund mit Farbverlauf (Excel Anthrazit #262626 -> #171717)
-            const grad = ctx.createLinearGradient(0, 0, size, size);
-            grad.addColorStop(0, '#333333');
-            grad.addColorStop(1, '#171717');
-            ctx.fillStyle = grad;
+            // Tiefschwarzer Hintergrund
+            ctx.fillStyle = '#000000';
             ctx.fillRect(0, 0, size, size);
 
-            // Subtiler innerer Silber-Lichtring (#BFBFBF)
-            ctx.strokeStyle = 'rgba(191, 191, 191, 0.25)';
-            ctx.lineWidth = size * 0.02;
+            // Subtiler oranger Rahmen
+            ctx.strokeStyle = 'rgba(249, 115, 22, 0.35)';
+            ctx.lineWidth = size * 0.025;
             ctx.strokeRect(size * 0.04, size * 0.04, size * 0.92, size * 0.92);
 
             // Koffer-Symbol zeichnen
@@ -1614,7 +1575,6 @@
             const boxH = size * 0.44;
             const radius = size * 0.07;
 
-            // Abgerundetes Koffer-Rechteck
             ctx.beginPath();
             ctx.moveTo(boxX + radius, boxY);
             ctx.lineTo(boxX + boxW - radius, boxY);
@@ -1642,9 +1602,9 @@
             ctx.lineTo(handleX + handleW, boxY);
             ctx.stroke();
 
-            // Häkchen in der Mitte des Koffers (Silber-Hellgrau aus Excel #E5E5E5)
-            ctx.strokeStyle = '#e5e5e5';
-            ctx.lineWidth = size * 0.06;
+            // Häkchen in der Mitte des Koffers in kräftigem Orange (#f97316)
+            ctx.strokeStyle = '#f97316';
+            ctx.lineWidth = size * 0.065;
             ctx.beginPath();
             ctx.moveTo(size * 0.39, size * 0.57);
             ctx.lineTo(size * 0.47, size * 0.65);
@@ -1659,23 +1619,21 @@
                 const icon192 = generateAppIconDataUrl(192);
                 const icon512 = generateAppIconDataUrl(512);
 
-                // Favicon & Apple-Touch-Icon setzen
                 const appleIconEl = document.getElementById('apple-touch-icon');
                 const favIconEl = document.getElementById('app-favicon');
                 if (appleIconEl) appleIconEl.href = icon192;
                 if (favIconEl) favIconEl.href = icon192;
 
-                // Vollständiges Web App Manifest mit echten PNG-Icons für Android Chrome
                 const manifest = {
-                    name: 'Ferien-Packliste',
+                    name: 'Packliste',
                     short_name: 'Packliste',
-                    description: 'Interaktive Ferien-Packliste mit Excel & OneDrive Synchronisation',
+                    description: 'Interaktive Packliste mit Excel & OneDrive Synchronisation',
                     start_url: window.location.href.split('#')[0],
                     scope: './',
                     display: 'standalone',
                     orientation: 'portrait',
-                    background_color: '#f3f4f6',
-                    theme_color: '#262626',
+                    background_color: '#000000',
+                    theme_color: '#000000',
                     icons: [
                         {
                             src: icon192,
@@ -1699,7 +1657,6 @@
                 link.href = manifestURL;
                 document.head.appendChild(link);
 
-                // Minimaler Inline-Service-Worker für vollständige PWA-Installierbarkeit in Chrome
                 if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
                     const swCode = `
                         self.addEventListener('install', (e) => self.skipWaiting());
